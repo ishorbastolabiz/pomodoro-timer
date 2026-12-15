@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <!-- Makes the page fit nicely on phone screens -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pomodoro Timer</title>
+
+  <!-- ===================== CSS: how the page LOOKS ===================== -->
+  <style>
+    /* Count padding and borders as part of an element's width */
+    * {
+      box-sizing: border-box;
+    }
+
+    /* ----- The color of each mode -----
+       JavaScript puts one of these classes on <body>. Everything that uses
+       var(--accent) or var(--tint) then changes color together. */
+    .mode-focus {
+      --accent: #b03a24;
+      --tint: #f5e6e1;
+    }
+
+    .mode-shortBreak {
+      --accent: #1d6b50;
+      --tint: #e0eee8;
+    }
+
+    .mode-longBreak {
+      --accent: #2b5876;
+      --tint: #e1e9f0;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 48px 16px;
+      /* Center the card left to right, but keep it at the top of the page
+         so it doesn't jump when Settings opens */
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      font-family: system-ui, sans-serif;
+      color: #2a2523;
+      background: var(--tint);
+    }
+
+    .card {
+      width: 100%;
+      max-width: 440px;
+      padding: 28px;
+      text-align: center;
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+    }
+
+    h1 {
+      margin: 0 0 24px;
+      font-size: 1.2rem;
+    }
+
+    /* ----- Mode labels: click one to switch to that mode ----- */
+    .modes {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .modes button {
+      border-color: transparent;
+    }
+
+    /* JavaScript sets aria-pressed="true" on the label of the current mode */
+    .modes button[aria-pressed="true"] {
+      background: var(--tint);
+      border-color: var(--accent);
+    }
+
+    #time {
+      margin: 4px 0 12px;
+      /* Grows with the screen, but stays between 3.5rem and 6.5rem. Even
+         180:00 fits on a small phone. */
+      font-size: clamp(3.5rem, 20vw, 6.5rem);
+      font-weight: 700;
+      line-height: 1.1;
+      /* Makes every digit equally wide, so the time doesn't wobble */
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ----- Rounds ----- */
+    .rounds-row {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    #rounds {
+      margin: 0;
+    }
+
+    .dots {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+
+    .dot {
+      width: 14px;
+      height: 14px;
+      border: 2px solid var(--accent);
+      border-radius: 50%;
+    }
+
+    .dot.done {
+      background: var(--accent);
+    }
+
+    /* ----- Buttons ----- */
+    .buttons {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    /* On phones, use two rows of two so the buttons stay easy to tap */
+    @media (max-width: 440px) {
+      .buttons {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    button {
+      padding: 12px 14px;
+      font: inherit; /* use the same font as the rest of the page */
+      font-weight: 600;
+      color: var(--accent);
+      background: white;
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: var(--tint);
+    }
+
+    #new-day-button {
+      padding: 6px 10px;
+      font-size: 0.9rem;
+    }
+
+    #start-button {
+      color: white;
+      background: var(--accent);
+    }
+
+    #start-button:hover {
+      filter: brightness(0.88);
+    }
+
+    /* "#start-button" is listed too, so it beats the colored rule above */
+    button:disabled,
+    #start-button:disabled {
+      color: #75706d;
+      background: #eeebea;
+      border-color: #eeebea;
+      filter: none;
+      cursor: not-allowed;
+    }
+
+    /* A clear outline for people moving around with the keyboard */
+    button:focus-visible,
+    input:focus-visible,
+    summary:focus-visible {
+      outline: 3px solid #1a73e8;
+      outline-offset: 3px;
+    }
+
+    #message {
+      min-height: 2.8em; /* keeps the space free, so the card doesn't jump */
+      margin: 16px 0 0;
+      line-height: 1.4;
+    }
+
+    /* ----- Settings ----- */
+    .settings {
+      margin-top: 12px;
+      padding-top: 16px;
+      text-align: left;
+      border-top: 1px solid #ddd6d3;
+    }
+
+    summary {
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .setting {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .setting input {
+      width: 90px;
+      padding: 8px 10px;
+      font: inherit;
+      color: inherit;
+      border: 1px solid #8a817d;
+      border-radius: 8px;
+    }
+
+    #settings-form button {
+      width: 100%;
+      margin-top: 16px;
+    }
+
+    #settings-message {
+      margin: 12px 0 0;
+    }
+
+    #settings-message.error {
+      color: #a11212;
+    }
+  </style>
+</head>
+
+<!-- ===================== HTML: what is ON the page ===================== -->
+<body class="mode-focus">
+  <main class="card">
+    <h1>Pomodoro Timer</h1>
+
+    <div class="modes" role="group" aria-label="Mode">
+      <button type="button" id="focus-label" aria-pressed="true">Focus</button>
+      <button type="button" id="break-label" aria-pressed="false">Break</button>
+    </div>
+    <div id="time" role="timer">25:00</div>
+
+    <div class="rounds-row">
+      <p id="rounds">Rounds done: 0</p>
+      <button type="button" id="new-day-button">New day</button>
+    </div>
+    <!-- The dots only repeat what the text says, so screen readers skip them -->
+    <div class="dots" aria-hidden="true">
+      <span class="dot"></span>
+      <span class="dot"></span>
+      <span class="dot"></span>
+      <span class="dot"></span>
+    </div>
+
+    <div class="buttons">
+      <button type="button" id="start-button">Start</button>
+      <button type="button" id="pause-button" disabled>Pause</button>
+      <button type="button" id="reset-button">Reset</button>
+      <button type="button" id="skip-button">Skip</button>
+    </div>
+
+    <!-- role="status" makes screen readers read new messages out loud -->
+    <p id="message" role="status"></p>
+
+    <details class="settings">
+      <summary>Settings</summary>
+      <!-- "novalidate" turns off the browser's own pop-ups, because
+           handleSave() below checks the numbers and shows our message -->
+      <form id="settings-form" novalidate>
+        <div class="setting">
+          <label for="focus-input">Focus (minutes)</label>
+          <input type="number" id="focus-input" min="1" max="180" step="1">
+        </div>
+        <div class="setting">
+          <label for="short-input">Short break (minutes)</label>
+          <input type="number" id="short-input" min="1" max="180" step="1">
+        </div>
+        <div class="setting">
+          <label for="long-input">Long break (minutes)</label>
+          <input type="number" id="long-input" min="1" max="180" step="1">
+        </div>
+        <button type="submit">Save</button>
+        <p id="settings-message" role="status"></p>
+      </form>
+    </details>
+  </main>
+
+  <!-- ===================== JavaScript: what the page DOES ===================== -->
+  <script>
+    // The main idea: while the timer runs, we remember the clock time when the
+    // session must END. To show the time left, we look at the clock and work
+    // out the difference. We never count seconds ourselves (STEP 6 says why).
+
+
+    // ---------- STEP 1: The data ----------
+    const modeNames = {
+      focus: "Focus",
+      shortBreak: "Short break",
+      longBreak: "Long break"
+    };
+
+    const defaultMinutes = { focus: 25, shortBreak: 5, longBreak: 15 };
+    const maxMinutes = 180;
+    const roundsBeforeLongBreak = 4;
+
+    // JavaScript measures time in milliseconds: 1000 of them make one second.
+    const msPerMinute = 60 * 1000;
+
+    // We use "let" because these values change as you use the page.
+    let minutes = loadMinutes(); // the length of each mode (see STEP 3)
+    let mode = "focus";
+    let roundsDone = loadRounds(); // today's rounds, or 0 on a new day (STEP 3)
+    let remainingMs = minutes.focus * msPerMinute; // time left in this session
+    let endTime = 0;        // the clock time when the running session ends
+    let isRunning = false;
+    let hasStarted = false; // stays true while paused, false for a fresh session
+    let intervalId = null;  // the number setInterval gives us, needed to stop it
+
+
+    // ---------- STEP 2: Find the elements on the page ----------
+    const focusLabel = document.getElementById("focus-label");
+    const breakLabel = document.getElementById("break-label");
+    const timeText = document.getElementById("time");
+    const roundsText = document.getElementById("rounds");
+    const dots = document.querySelectorAll(".dot");
+    const startButton = document.getElementById("start-button");
+    const pauseButton = document.getElementById("pause-button");
+    const resetButton = document.getElementById("reset-button");
+    const skipButton = document.getElementById("skip-button");
+    const newDayButton = document.getElementById("new-day-button");
+    const message = document.getElementById("message");
+    const settingsForm = document.getElementById("settings-form");
+    const focusInput = document.getElementById("focus-input");
+    const shortInput = document.getElementById("short-input");
+    const longInput = document.getElementById("long-input");
+    const settingsMessage = document.getElementById("settings-message");
+
+
+    // ---------- STEP 3: Save and load with localStorage ----------
+    // localStorage is like a small notebook the browser keeps for this page.
+    // It can only hold text, so JSON turns our object into text and back.
+    function isValidMinutes(value) {
+      return Number.isInteger(value) && value >= 1 && value <= maxMinutes;
+    }
+
+    function loadMinutes() {
+      const result = { ...defaultMinutes }; // "..." makes a copy
+      try {
+        const saved = JSON.parse(localStorage.getItem("pomodoro-minutes"));
+        for (const name of Object.keys(result)) {
+          // Only use saved numbers that make sense. Otherwise keep the default.
+          // "?." means "if there is nothing saved, don't crash".
+          if (isValidMinutes(saved?.[name])) {
+            result[name] = saved[name];
+          }
+        }
+      } catch (error) {
+        console.warn("Could not read the saved settings:", error);
+      }
+      return result;
+    }
+
+    // Returns true if saving worked. It can fail, for example when the browser
+    // is set to block storage.
+    function saveMinutes() {
+      try {
+        localStorage.setItem("pomodoro-minutes", JSON.stringify(minutes));
+        return true;
+      } catch (error) {
+        console.warn("Could not save the settings:", error);
+        return false;
+      }
+    }
+
+    // Today's date as text, such as "Tue Dec 15 2026", in your own time zone
+    function getToday() {
+      return new Date().toDateString();
+    }
+
+    // We save the rounds together with the date, so that next time we can tell
+    // whether they are from today.
+    function saveRounds() {
+      try {
+        const progress = { date: getToday(), rounds: roundsDone };
+        localStorage.setItem("pomodoro-rounds", JSON.stringify(progress));
+      } catch (error) {
+        console.warn("Could not save the rounds:", error);
+      }
+    }
+
+    // Runs once, when the page opens. Rounds from another day don't count
+    // anymore, so then we start again at 0.
+    function loadRounds() {
+      try {
+        const saved = JSON.parse(localStorage.getItem("pomodoro-rounds"));
+        const isFromToday = saved?.date === getToday();
+        if (isFromToday && Number.isInteger(saved.rounds) && saved.rounds >= 0) {
+          return saved.rounds;
+        }
+      } catch (error) {
+        console.warn("Could not read the saved rounds:", error);
+      }
+      return 0;
+    }
+
+
+    // ---------- STEP 4: Show everything on the page ----------
+    function formatTime(ms) {
+      // Round up, so 00:00 only appears when the time is really over
+      const totalSeconds = Math.ceil(ms / 1000);
+      const wholeMinutes = Math.floor(totalSeconds / 60);
+      const seconds = totalSeconds % 60; // what is left after the whole minutes
+      // padStart adds a 0 in front when needed: 5 becomes "05"
+      return String(wholeMinutes).padStart(2, "0") + ":" +
+        String(seconds).padStart(2, "0");
+    }
+
+    // Draws the whole page from the values in STEP 1
+    function render() {
+      const time = formatTime(remainingMs);
+
+      document.body.className = "mode-" + mode;
+      document.title = time + " – " + modeNames[mode];
+
+      // The second label says "Break" during focus. During a break it says
+      // which kind it is: "Short break" or "Long break".
+      const isFocus = mode === "focus";
+      focusLabel.setAttribute("aria-pressed", isFocus);
+      breakLabel.setAttribute("aria-pressed", !isFocus);
+      breakLabel.textContent = isFocus ? "Break" : modeNames[mode];
+
+      timeText.textContent = time;
+      roundsText.textContent = "Rounds done: " + roundsDone;
+
+      // % gives the remainder, so the dots go 0, 1, 2, 3 and then 0 again.
+      // During the long break we want to see all 4 filled in.
+      let filledDots = roundsDone % roundsBeforeLongBreak;
+      if (mode === "longBreak") {
+        filledDots = roundsBeforeLongBreak;
+      }
+      dots.forEach((dot, index) => {
+        dot.classList.toggle("done", index < filledDots);
+      });
+
+      startButton.disabled = isRunning;
+      pauseButton.disabled = !isRunning;
+    }
+
+
+    // ---------- STEP 5: The beep (Web Audio API) ----------
+    // An oscillator makes a tone and a gain is a volume knob. We connect them:
+    // oscillator -> gain -> speakers.
+    //
+    // Browsers slow down setInterval in tabs you aren't looking at, so a beep
+    // started from there could be up to a minute late. The audio system has its
+    // own clock that isn't slowed down. So when you press Start, we already
+    // book the beep for the end of the session. Pause and Reset cancel it.
+    let audio = null;      // made on the first Start click (see handleStart)
+    let bookedBeep = null; // the beep that is waiting to play
+
+    function bookBeep(secondsFromNow) {
+      try {
+        if (audio === null) {
+          audio = new AudioContext();
+        }
+        audio.resume(); // wakes the audio up if the browser put it to sleep
+
+        const startsAt = audio.currentTime + secondsFromNow;
+        const oscillator = audio.createOscillator();
+        const gain = audio.createGain();
+        oscillator.frequency.value = 880; // the pitch; higher number, higher tone
+
+        // Start at 30% volume and fade out, which avoids a click at the end
+        gain.gain.setValueAtTime(0.3, startsAt);
+        gain.gain.exponentialRampToValueAtTime(0.001, startsAt + 0.6);
+
+        oscillator.connect(gain);
+        gain.connect(audio.destination);
+        oscillator.start(startsAt);
+        oscillator.stop(startsAt + 0.6);
+
+        bookedBeep = { oscillator: oscillator, startsAt: startsAt };
+      } catch (error) {
+        // No sound is a pity, but the timer should still work
+        console.warn("Could not prepare the beep:", error);
+      }
+    }
+
+    function cancelBeep() {
+      if (bookedBeep !== null) {
+        bookedBeep.oscillator.disconnect();
+        bookedBeep.oscillator.stop();
+        bookedBeep = null;
+      }
+    }
+
+    // Runs when a session ends. Usually the booked beep is already playing. If
+    // it isn't (the audio clock stops while a laptop sleeps), play one now.
+    function makeSureItBeeped() {
+      const alreadyPlayed =
+        bookedBeep !== null && audio.currentTime >= bookedBeep.startsAt;
+
+      if (!alreadyPlayed) {
+        cancelBeep();
+        bookBeep(0);
+      }
+      bookedBeep = null; // this beep is finished with, so nothing can cancel it
+    }
+
+
+    // ---------- STEP 6: The timer ----------
+    // setInterval(tick, 250) means "run tick about every 250 milliseconds". The
+    // word "about" matters: if the browser is busy, or the tab is hidden, tick
+    // runs late. If tick just did "secondsLeft = secondsLeft - 1", every delay
+    // would add up and the timer would fall behind. That is called drift.
+    //
+    // So tick asks the real clock instead. A late tick only means the screen
+    // updates late. The next one shows the right time again.
+    //
+    // We tick 4 times a second, not once, so the number on the screen changes
+    // soon after each second passes and never seems to skip one.
+    function tick() {
+      if (!isRunning) {
+        return;
+      }
+
+      // Date.now() is the current time as one big number of milliseconds.
+      // Math.max stops a late tick from giving us a time below zero.
+      remainingMs = Math.max(0, endTime - Date.now());
+
+      if (remainingMs === 0) {
+        finishSession();
+      } else {
+        render();
+      }
+    }
+
+    function stopTicking() {
+      clearInterval(intervalId); // without this, tick would keep running forever
+      intervalId = null;
+      isRunning = false;
+    }
+
+    // Gets a mode ready with its full time. It doesn't start the countdown.
+    function prepareSession(newMode) {
+      mode = newMode;
+      remainingMs = minutes[mode] * msPerMinute;
+      hasStarted = false;
+    }
+
+    // Starts the countdown. Both Start and Skip use this.
+    function startCountdown() {
+      if (isRunning) {
+        return; // a second interval would be left running with no way to stop it
+      }
+      isRunning = true;
+      hasStarted = true;
+      endTime = Date.now() + remainingMs;
+      intervalId = setInterval(tick, 250);
+
+      // Browsers only allow sound after you click something on the page. This
+      // is a click, so it's the right moment to prepare the beep.
+      bookBeep(remainingMs / 1000);
+
+      message.textContent = "";
+      render();
+    }
+
+    function handleStart() {
+      startCountdown();
+      pauseButton.focus(); // Start is now disabled, so move the keyboard along
+    }
+
+    function handlePause() {
+      tick(); // updates remainingMs; this may even finish the session
+      if (!isRunning) {
+        return;
+      }
+      stopTicking();
+      cancelBeep();
+      message.textContent = "Paused.";
+      render();
+      startButton.focus();
+    }
+
+    // Puts the current session back to its full time. The mode and the rounds
+    // you have done stay the same.
+    function handleReset() {
+      switchTo(mode);
+    }
+
+    // Drops the current session and gets a fresh one ready, stopped. It never
+    // touches roundsDone: only finishSession() adds a round.
+    function switchTo(newMode) {
+      stopTicking();
+      cancelBeep();
+      prepareSession(newMode);
+      message.textContent = "";
+      render();
+    }
+
+    // Skip goes to the next session and starts it right away
+    function handleSkip() {
+      // If the time ran out just before the click, tick() finishes the session
+      // properly. Then there is nothing left to skip.
+      if (isRunning) {
+        tick();
+        if (!isRunning) {
+          return;
+        }
+      }
+
+      if (mode === "focus") {
+        // Always a short break. You earn the long one by finishing 4 rounds.
+        switchTo("shortBreak");
+        startCountdown();
+        message.textContent = "Focus skipped, so it doesn't count as a round.";
+      } else {
+        switchTo("focus");
+        startCountdown();
+        message.textContent = "Break skipped. Time to focus.";
+      }
+    }
+
+    // Clicking a mode label switches to that mode and waits for Start.
+    // Clicking the label of the mode you are already in does nothing.
+    function handleFocusLabel() {
+      tick(); // finishes the session first if its time is already up
+      if (mode !== "focus") {
+        switchTo("focus");
+      }
+    }
+
+    function handleBreakLabel() {
+      tick();
+      if (mode === "focus") {
+        switchTo("shortBreak");
+      }
+    }
+
+    function handleNewDay() {
+      // confirm() shows a small window with OK and Cancel. It gives back true
+      // for OK and false for Cancel.
+      if (!confirm("Start a fresh day?")) {
+        return;
+      }
+      roundsDone = 0;
+      saveRounds();
+      switchTo("focus");
+      message.textContent = "Fresh day! Press Start to focus.";
+    }
+
+    function finishSession() {
+      const pauseHadFocus = document.activeElement === pauseButton;
+      stopTicking();
+      makeSureItBeeped();
+
+      if (mode === "focus") {
+        roundsDone = roundsDone + 1;
+        saveRounds();
+        if (roundsDone % roundsBeforeLongBreak === 0) {
+          prepareSession("longBreak");
+          message.textContent = "Great work! Press Start for your long break.";
+        } else {
+          prepareSession("shortBreak");
+          message.textContent = "Focus round done. Press Start for your break.";
+        }
+      } else {
+        prepareSession("focus");
+        message.textContent = "Break over. Press Start to focus.";
+      }
+
+      render();
+      if (pauseHadFocus) {
+        startButton.focus();
+      }
+    }
+
+    startButton.addEventListener("click", handleStart);
+    pauseButton.addEventListener("click", handlePause);
+    resetButton.addEventListener("click", handleReset);
+    skipButton.addEventListener("click", handleSkip);
+    focusLabel.addEventListener("click", handleFocusLabel);
+    breakLabel.addEventListener("click", handleBreakLabel);
+    newDayButton.addEventListener("click", handleNewDay);
+
+    // When you come back to this tab, update right away
+    document.addEventListener("visibilitychange", tick);
+
+
+    // ---------- STEP 7: Settings ----------
+    function fillSettingsForm() {
+      focusInput.value = minutes.focus;
+      shortInput.value = minutes.shortBreak;
+      longInput.value = minutes.longBreak;
+    }
+
+    function handleSave(event) {
+      event.preventDefault(); // stop the browser from reloading the page
+
+      // An input always gives us text, so Number() turns "25" into 25
+      const newMinutes = {
+        focus: Number(focusInput.value),
+        shortBreak: Number(shortInput.value),
+        longBreak: Number(longInput.value)
+      };
+
+      if (!Object.values(newMinutes).every(isValidMinutes)) {
+        settingsMessage.className = "error";
+        settingsMessage.textContent =
+          "Please use whole minutes from 1 to " + maxMinutes + ".";
+        return;
+      }
+
+      minutes = newMinutes;
+      const wasSaved = saveMinutes();
+
+      let text = "Saved.";
+      if (!wasSaved) {
+        text = "Changed for now, but your browser didn't let the page save it.";
+      }
+
+      if (hasStarted) {
+        // Don't change a session you are in the middle of
+        text += " The current session keeps its length.";
+      } else {
+        prepareSession(mode);
+        render();
+      }
+      settingsMessage.className = wasSaved ? "" : "error";
+      settingsMessage.textContent = text;
+    }
+
+    settingsForm.addEventListener("submit", handleSave);
+
+
+    // ---------- STEP 8: Start the page ----------
+    fillSettingsForm();
+    render();
+  </script>
+</body>
+</html>
